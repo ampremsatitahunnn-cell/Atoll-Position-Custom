@@ -1,0 +1,76 @@
+name: Build Atoll Custom for Intel
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "DynamicIsland/**"
+      - "DynamicIsland.xcodeproj/**"
+      - ".github/workflows/build-atoll.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Atoll.app x86_64
+    runs-on: macos-26-intel
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+
+      - name: Select Xcode 26.6
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s /Applications/Xcode_26.6.app/Contents/Developer
+          xcodebuild -version
+          uname -m
+
+      - name: Resolve Swift packages
+        run: |
+          set -euo pipefail
+          xcodebuild -resolvePackageDependencies \
+            -project DynamicIsland.xcodeproj \
+            -scheme DynamicIsland
+
+      - name: Build Atoll
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project DynamicIsland.xcodeproj \
+            -scheme DynamicIsland \
+            -configuration Release \
+            -destination 'platform=macOS' \
+            -derivedDataPath "$RUNNER_TEMP/AtollDerivedData" \
+            ARCHS=x86_64 \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package application
+        run: |
+          set -euo pipefail
+
+          APP_PATH="$RUNNER_TEMP/AtollDerivedData/Build/Products/Release/Atoll.app"
+          ZIP_PATH="$RUNNER_TEMP/Atoll-Custom-macOS-Intel.zip"
+
+          if [ ! -d "$APP_PATH" ]; then
+            echo "::error::Atoll.app tidak ditemukan."
+            find "$RUNNER_TEMP/AtollDerivedData/Build/Products" -maxdepth 4 -name "*.app"
+            exit 1
+          fi
+
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$ZIP_PATH"
+          shasum -a 256 "$ZIP_PATH"
+          echo "Aplikasi berhasil dikemas: $ZIP_PATH"
+
+      - name: Upload Atoll artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: Atoll-Custom-macOS-Intel
+          path: ${{ runner.temp }}/Atoll-Custom-macOS-Intel.zip
+          if-no-files-found: error
+          retention-days: 14
