@@ -1140,6 +1140,8 @@ struct GeneralSettings: View {
     @Default(.reverseScrollGestures) var reverseScrollGestures
     @Default(.externalDisplayStyle) var externalDisplayStyle
     @Default(.dynamicIslandTopMargin) var dynamicIslandTopMargin
+    @AppStorage("AtollCustomPositionX") private var customPositionX: Double = 0
+    @AppStorage("AtollCustomPositionY") private var customPositionY: Double = 0
     @Default(.hideNonNotchUntilHover) var hideNonNotchUntilHover
     @Default(.enableCaffeinate) var enableCaffeinate
     @Default(.caffeinateDefaultDuration) var caffeinateDefaultDuration
@@ -1233,6 +1235,47 @@ struct GeneralSettings: View {
             }
 
             NotchBehaviour()
+
+            Section {
+                Slider(value: $customPositionX, in: -600...600, step: 5) {
+                    HStack {
+                        Text("Horizontal position")
+                        Spacer()
+                        Text("\(Int(customPositionX)) pt")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .onChange(of: customPositionX) {
+                    AppDelegate.shared?.adjustWindowPosition()
+                }
+
+                Slider(value: $customPositionY, in: -500...0, step: 5) {
+                    HStack {
+                        Text("Vertical position")
+                        Spacer()
+                        Text("\(Int(-customPositionY)) pt down")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .onChange(of: customPositionY) {
+                    AppDelegate.shared?.adjustWindowPosition()
+                }
+
+                Text("Negative horizontal values move left. Positive values move right. Vertical values move the island down.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                Button {
+                    customPositionX = 0
+                    customPositionY = 0
+                } label: {
+                    Label("Reset position", systemImage: "arrow.counterclockwise")
+                }
+            } header: {
+                Text("Custom Position")
+            } footer: {
+                Text("Your position is saved automatically.")
+            }
 
             Section {
                 Picker(selection: $notchHeightMode, label:

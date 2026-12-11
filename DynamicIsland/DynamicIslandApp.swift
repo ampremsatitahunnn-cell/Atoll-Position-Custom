@@ -491,8 +491,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let centerX = screenFrame.origin.x + (screenFrame.width / 2)
         let roundedWidth = window.frame.width.rounded()
         let roundedHeight = window.frame.height.rounded()
-        let newX = (centerX - (roundedWidth / 2)).rounded()
-        let newY = (screenFrame.maxY + topBleed - roundedHeight).rounded()
+        // Custom position offsets (AppKit coordinates).
+        let customOffsetX = CGFloat(UserDefaults.standard.double(forKey: "AtollCustomPositionX"))
+        let customOffsetY = CGFloat(UserDefaults.standard.double(forKey: "AtollCustomPositionY"))
+        let newX = (centerX - (roundedWidth / 2) + customOffsetX).rounded()
+        let newY = (screenFrame.maxY + topBleed - roundedHeight + customOffsetY).rounded()
 
         window.setFrame(NSRect(
             x: newX,
@@ -721,8 +724,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let maxHeight = screenFrame.height + topBleed
         let clampedHeight = min(size.height, maxHeight).rounded()
         let centerX = screenFrame.midX
-        let newX = (centerX - (clampedWidth / 2)).rounded()
-        let newY = (screenFrame.maxY + topBleed - clampedHeight).rounded()
+        // Keep custom position when the Dynamic Island changes size.
+        let customOffsetX = CGFloat(UserDefaults.standard.double(forKey: "AtollCustomPositionX"))
+        let customOffsetY = CGFloat(UserDefaults.standard.double(forKey: "AtollCustomPositionY"))
+        let newX = (centerX - (clampedWidth / 2) + customOffsetX).rounded()
+        let newY = (screenFrame.maxY + topBleed - clampedHeight + customOffsetY).rounded()
         let targetFrame = NSRect(x: newX, y: newY, width: clampedWidth, height: clampedHeight)
 
         // `open()` intentionally requests a forced resize so every display is
