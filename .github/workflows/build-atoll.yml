@@ -1,3 +1,4 @@
+
 name: Build Atoll Custom for Intel
 
 on:
@@ -24,28 +25,106 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Select Xcode 26.6
+        timeout-minutes: 5
         run: |
           set -euo pipefail
           sudo xcode-select -s /Applications/Xcode_26.6.app/Contents/Developer
           xcodebuild -version
           uname -m
 
+      - name: Cache Swift packages
+        uses: actions/cache@v6
+        with:
+          path: |
+            ${{ runner.temp }}/SourcePackages
+            ~/Library/Caches/org.swift.swiftpm
+          key: ${{ runner.os }}-xcode-26.6-${{ runner.arch }}-swiftpm-${{ hashFiles('**/Package.resolved') }}
+          restore-keys: |
+            ${{ runner.os }}-xcode-26.6-${{ runner.arch }}-swiftpm-
+
       - name: Resolve Swift packages
+        timeout-minutes: 30
+        env:
+          GIT_TERMINAL_PROMPT: "0"
         run: |
           set -euo pipefail
-          xcodebuild -resolvePackageDependencies \
-            -project DynamicIsland.xcodeproj \
-            -scheme DynamicIsland
+
+          mkdir -p "$RUNNER_TEMP/SourcePackages"
+
+          git config --global http.lowSpeedLimit 1024
+          git config --global http.lowSpeedTime 60
+
+          python3 - <<'PY'
+          import os
+          import signal
+          import subprocess
+          import sys
+          import time
+
+          command = [
+              "xcodebuild",
+              "-resolvePackageDependencies",
+              "-project", "DynamicIsland.xcodeproj",
+              "-scheme", "DynamicIsland",
+              "-clonedSourcePackagesDirPath",
+              os.path.join(os.environ["RUNNER_TEMP"], "SourcePackages"),
+          ]
+
+          for attempt in range(1, 4):
+              print(f"Resolve Swift packages: attempt {attempt}/3", flush=True)
+
+              process = subprocess.Popen(
+                  command,
+                  start_new_session=True
+              )
+
+              try:
+                  result = process.wait(timeout=480)
+              except subprocess.TimeoutExpired:
+                  print("Resolving exceeded 8 minutes; stopping attempt.", flush=True)
+
+                  try:
+                      os.killpg(process.pid, signal.SIGTERM)
+                  except ProcessLookupError:
+                      pass
+
+                  try:
+                      process.wait(timeout=10)
+                  except subprocess.TimeoutExpired:
+                      try:
+                          os.killpg(process.pid, signal.SIGKILL)
+                      except ProcessLookupError:
+                          pass
+                      process.wait()
+
+                  result = 124
+
+              if result == 0:
+                  print("Swift packages resolved successfully.", flush=True)
+                  sys.exit(0)
+
+              print(f"Attempt {attempt} failed with code {result}.", flush=True)
+
+              if attempt < 3:
+                  print("Retrying in 15 seconds...", flush=True)
+                  time.sleep(15)
+
+          print("ERROR: Swift packages could not be resolved.", flush=True)
+          sys.exit(1)
+          PY
 
       - name: Build Atoll
+        timeout-minutes: 55
         run: |
           set -euo pipefail
+
           xcodebuild \
             -project DynamicIsland.xcodeproj \
             -scheme DynamicIsland \
             -configuration Release \
             -destination 'platform=macOS' \
             -derivedDataPath "$RUNNER_TEMP/AtollDerivedData" \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/SourcePackages" \
             ARCHS=x86_64 \
             CODE_SIGNING_ALLOWED=NO \
             build
