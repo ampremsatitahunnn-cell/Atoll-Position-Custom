@@ -61,7 +61,8 @@ struct IdleAnimationsSettingsSection: View {
                     ForEach(["Pixel Cat", "Space Explorer", "Living Slime", "Mini Spaceship", "Robot Companion", "Neon Butterfly"], id: \.self) { name in
                         Button {
                             withAnimation(.easeInOut(duration: 0.2)) {
-                                selectedIdleCharacter = selectedIdleCharacter == name ? nil : name
+                                selectedIdleCharacter = name
+                                showNotHumanFace = true
                             }
                         } label: {
                             HStack(spacing: 6) {
@@ -89,6 +90,7 @@ struct IdleAnimationsSettingsSection: View {
                                     withAnimation(.easeInOut(duration: 0.2)) {
                                         selectedIdleCharacter = nil
                                         selectedIdleAnimation = animation
+                                        showNotHumanFace = true
                                     }
                                 },
                                 onDelete: animation.isBuiltIn ? nil : {
@@ -209,7 +211,9 @@ struct IdleAnimationsSettingsSection: View {
                     } else {
                         // New import - just select it
                         withAnimation {
+                            selectedIdleCharacter = nil
                             selectedIdleAnimation = animation
+                            showNotHumanFace = true
                         }
                     }
                     showingEditor = false

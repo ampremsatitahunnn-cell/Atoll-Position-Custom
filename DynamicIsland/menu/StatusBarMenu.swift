@@ -2,153 +2,238 @@
  * Atoll (DynamicIsland)
  * Copyright (C) 2024-2026 Atoll Contributors
  *
- * Originally from boring.notch project
- * Modified and adapted for Atoll (DynamicIsland)
- * See NOTICE for details.
- *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 3 of the License, or
  * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import Cocoa
+import AppKit
 import SwiftUI
 
-class StatusBarMenu: NSMenu {
+struct AtollUltimateMenu: View {
+    var body: some View {
+        Menu("Atoll Ultimate", systemImage: "sparkles") {
+            Button("Open Arcade", systemImage: "gamecontroller.fill") {
+                AtollUltimateMenuActions.openArcade()
+            }
+            Divider()
+            Button("Capture Full Screen", systemImage: "rectangle.dashed") {
+                AtollUltimateMenuActions.capture(.fullScreen)
+            }
+            Button("Capture Window", systemImage: "macwindow") {
+                AtollUltimateMenuActions.capture(.window)
+            }
+            Button("Capture Area", systemImage: "selection.pin.in.out") {
+                AtollUltimateMenuActions.capture(.area)
+            }
+            Button("Start Screen Recording", systemImage: "record.circle") {
+                AtollUltimateMenuActions.startRecording()
+            }
+            Button("Open Screenshot Folder", systemImage: "folder") {
+                AtollUltimateMenuActions.openScreenshotFolder()
+            }
+            Divider()
+            Menu("Launch App", systemImage: "app.dashed") {
+                ForEach(AtollLauncherApp.allCases) { app in
+                    Button(app.rawValue, systemImage: app.symbol) {
+                        AtollUltimateMenuActions.launch(app)
+                    }
+                }
+            }
+        }
+    }
+}
 
+private enum AtollLauncherApp: String, CaseIterable, Identifiable {
+    case whatsapp = "WhatsApp"
+    case telegram = "Telegram"
+    case discord = "Discord"
+    case spotify = "Spotify"
+    case brave = "Brave"
+    case canva = "Canva"
+    case capcut = "CapCut"
+
+    var id: String { rawValue }
+
+    var bundleIdentifier: String {
+        switch self {
+        case .whatsapp: "net.whatsapp.WhatsApp"
+        case .telegram: "ru.keepcoder.Telegram"
+        case .discord: "com.hnc.Discord"
+        case .spotify: "com.spotify.client"
+        case .brave: "com.brave.Browser"
+        case .canva: "com.canva.CanvaDesktop"
+        case .capcut: "com.lemon.lvoverseas"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .whatsapp: "message.fill"
+        case .telegram: "paperplane.fill"
+        case .discord: "gamecontroller.fill"
+        case .spotify: "music.note"
+        case .brave: "flame.fill"
+        case .canva: "paintbrush.pointed.fill"
+        case .capcut: "film.fill"
+        }
+    }
+}
+
+private enum ScreenshotCaptureKind {
+    case fullScreen
+    case window
+    case area
+
+    var arguments: [String] {
+        switch self {
+        case .fullScreen: ["-x"]
+        case .window: ["-x", "-i", "-w"]
+        case .area: ["-x", "-i"]
+        }
+    }
+
+    var filenamePrefix: String {
+        switch self {
+        case .fullScreen: "Atoll-Full-Screen"
+        case .window: "Atoll-Window"
+        case .area: "Atoll-Area"
+        }
+    }
+}
+
+@MainActor
+private enum AtollUltimateMenuActions {
     private static var arcadeWindow: NSWindow?
-    
-    var statusItem: NSStatusItem!
-    
-    override init(title: String) {
-        super.init(title: title)
-        setupStatusItem()
-    }
-    
-    convenience init() {
-        self.init(title: "DynamicIsland")
-    }
-    
-    required init(coder: NSCoder) {
-        super.init(coder: coder)
-        setupStatusItem()
-    }
-    
-    private func setupStatusItem() {
-        // Initialize the status item
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        
-        // Set the menu bar icon
-        if let button = statusItem.button {
-            button.image = NSImage(named: "logo")
-        }
-        
-        // Set up the menu
-        let arcadeItem = NSMenuItem(title: "ARCADE…", action: #selector(openArcade), keyEquivalent: "")
-        arcadeItem.target = self
-        addItem(arcadeItem)
-        addItem(.separator())
-        addCaptureItem("Capture Full Screen", action: #selector(captureFullScreen))
-        addCaptureItem("Capture Window…", action: #selector(captureWindow))
-        addCaptureItem("Capture Area…", action: #selector(captureArea))
-        addCaptureItem("Start Screen Recording…", action: #selector(startRecording))
-        addCaptureItem("Open Screenshot Folder", action: #selector(openScreenshotFolder))
-        addItem(.separator())
-        let launcherMenu = NSMenuItem(title: "Launch App", action: nil, keyEquivalent: "")
-        let launchers = NSMenu(title: "Launch App")
-        for (name, bundleID) in [
-            ("WhatsApp", "net.whatsapp.WhatsApp"), ("Telegram", "ru.keepcoder.Telegram"),
-            ("Discord", "com.hnc.Discord"), ("Spotify", "com.spotify.client"),
-            ("Brave", "com.brave.Browser"), ("Canva", "com.canva.CanvaDesktop"), ("CapCut", "com.lemon.lvoverseas")
-        ] {
-            let item = NSMenuItem(title: name, action: #selector(launchApplication(_:)), keyEquivalent: "")
-            item.target = self
-            item.representedObject = bundleID
-            launchers.addItem(item)
-        }
-        launcherMenu.submenu = launchers
-        addItem(launcherMenu)
-        addItem(.separator())
-        self.addItem(NSMenuItem(title: String(localized: "Quit"), action: #selector(NSApp.terminate(_:)), keyEquivalent: String(localized: "q")))
-        statusItem.menu = self
-    }
+    private static var activationPolicyBeforeArcade: NSApplication.ActivationPolicy?
+    private static let arcadeWindowDelegate = ArcadeWindowDelegate()
 
-    private func addCaptureItem(_ title: String, action: Selector) {
-        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
-        item.target = self
-        addItem(item)
-    }
-
-    private var screenshotFolder: URL {
-        let folder = FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask)[0]
+    private static var screenshotFolder: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Pictures", isDirectory: true)
             .appendingPathComponent("Atoll Screenshots", isDirectory: true)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return folder
     }
 
-    private func capture(arguments: [String]) {
-        let filename = "Atoll-\(ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")).png"
-        let destination = screenshotFolder.appendingPathComponent(filename)
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-        process.arguments = arguments + [destination.path]
-        do { try process.run() } catch { NSAlert(error: error).runModal() }
-    }
+    static func openArcade() {
+        let window: NSWindow
+        if let existingWindow = arcadeWindow {
+            window = existingWindow
+        } else {
+            window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 660, height: 500),
+                styleMask: [.titled, .closable, .miniaturizable],
+                backing: .buffered,
+                defer: false
+            )
+            window.isReleasedWhenClosed = false
+            window.title = "Atoll Arcade"
+            window.contentView = NSHostingView(rootView: ArcadeView())
+            window.delegate = arcadeWindowDelegate
+            arcadeWindow = window
+        }
 
-    @objc private func openArcade() {
-        let window = Self.arcadeWindow ?? NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 620, height: 455),
-            styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false
-        )
-        Self.arcadeWindow = window
-        window.title = "Atoll Arcade"
-        window.delegate = self
-        window.contentView = NSHostingView(rootView: ArcadeView())
+        if activationPolicyBeforeArcade == nil {
+            activationPolicyBeforeArcade = NSApp.activationPolicy()
+        }
+        window.setContentSize(NSSize(width: 660, height: 500))
         window.center()
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
     }
 
-    @objc private func captureFullScreen() { capture(arguments: ["-x"]) }
-    @objc private func captureWindow() { capture(arguments: ["-x", "-w", "-i"]) }
-    @objc private func captureArea() { capture(arguments: ["-x", "-i"]) }
-    @objc private func startRecording() {
-        let destination = screenshotFolder.appendingPathComponent("Atoll-Recording-\(Int(Date().timeIntervalSince1970)).mov")
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-        process.arguments = ["-v", "-i", destination.path]
-        do { try process.run() } catch { NSAlert(error: error).runModal() }
+    static func capture(_ kind: ScreenshotCaptureKind) {
+        guard prepareScreenshotFolder() else { return }
+        let fileName = "\(kind.filenamePrefix)-\(timestamp()).png"
+        runScreenCapture(arguments: kind.arguments, destination: screenshotFolder.appendingPathComponent(fileName))
     }
-    @objc private func openScreenshotFolder() {
+
+    static func startRecording() {
+        guard prepareScreenshotFolder() else { return }
+        let destination = screenshotFolder.appendingPathComponent("Atoll-Recording-\(timestamp()).mov")
+        runScreenCapture(arguments: ["-v", "-i"], destination: destination)
+    }
+
+    static func openScreenshotFolder() {
+        guard prepareScreenshotFolder() else { return }
         NSWorkspace.shared.open(screenshotFolder)
     }
-    @objc private func launchApplication(_ sender: NSMenuItem) {
-        guard let bundleID = sender.representedObject as? String else { return }
-        let fallbackName = sender.title == "Brave" ? "Brave Browser" : sender.title
-        guard let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
-                ?? (FileManager.default.fileExists(atPath: "/Applications/\(fallbackName).app")
-                    ? URL(fileURLWithPath: "/Applications/\(fallbackName).app") : nil) else { return }
+
+    static func launch(_ app: AtollLauncherApp) {
+        let fallbackName = app == .brave ? "Brave Browser" : app.rawValue
+        let fallbackURL = URL(fileURLWithPath: "/Applications/\(fallbackName).app")
+        guard let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleIdentifier)
+                ?? (FileManager.default.fileExists(atPath: fallbackURL.path) ? fallbackURL : nil) else {
+            showError(
+                title: "\(app.rawValue) was not found",
+                message: "Atoll could not find \(app.rawValue) in /Applications. Install the app, then try again."
+            )
+            return
+        }
+
         NSWorkspace.shared.openApplication(at: appURL, configuration: NSWorkspace.OpenConfiguration()) { _, error in
-                if let error { NSLog("Atoll launcher: %@", error.localizedDescription) }
+            guard let error else { return }
+            Task { @MainActor in
+                showError(title: "Could not open \(app.rawValue)", message: error.localizedDescription)
+            }
         }
     }
 
+    fileprivate static func arcadeWindowWillClose() {
+        if let previousPolicy = activationPolicyBeforeArcade {
+            NSApp.setActivationPolicy(previousPolicy)
+            activationPolicyBeforeArcade = nil
+        }
+    }
+
+    private static func prepareScreenshotFolder() -> Bool {
+        do {
+            try FileManager.default.createDirectory(at: screenshotFolder, withIntermediateDirectories: true)
+            return true
+        } catch {
+            showError(title: "Could not create screenshot folder", message: error.localizedDescription)
+            return false
+        }
+    }
+
+    private static func runScreenCapture(arguments: [String], destination: URL) {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        process.arguments = arguments + [destination.path]
+        process.terminationHandler = { process in
+            guard process.terminationStatus != 0 else { return }
+            Task { @MainActor in
+                showError(
+                    title: "Screen capture did not finish",
+                    message: "macOS screencapture exited with status \(process.terminationStatus). Check Screen Recording permissions and try again."
+                )
+            }
+        }
+        do {
+            try process.run()
+        } catch {
+            showError(title: "Could not start screen capture", message: error.localizedDescription)
+        }
+    }
+
+    private static func timestamp() -> String {
+        ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
+    }
+
+    private static func showError(title: String, message: String) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = title
+        alert.informativeText = message
+        alert.addButton(withTitle: "OK")
+        alert.runModal()
+    }
 }
 
-extension StatusBarMenu: NSWindowDelegate {
+@MainActor
+private final class ArcadeWindowDelegate: NSObject, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
-        if (notification.object as? NSWindow) === Self.arcadeWindow {
-            NSApp.setActivationPolicy(.accessory)
-        }
+        AtollUltimateMenuActions.arcadeWindowWillClose()
     }
 }

@@ -1514,19 +1514,23 @@ struct ContentView: View {
 
     @ViewBuilder
     func DynamicIslandFaceAnimation() -> some View {
-        let sideSize = max(0, vm.effectiveClosedNotchHeight - 12)
-        HStack {
-            HStack {
-                Rectangle()
-                    .fill(.clear)
-                    .frame(width: sideSize, height: sideSize)
-                Rectangle()
-                    .fill(.black)
-                    .frame(width: vm.closedNotchSize.width - 20)
-                IdleAnimationView()
-                    .frame(width: sideSize, height: sideSize)
-            }
-        }.frame(height: vm.effectiveClosedNotchHeight + (isHovering ? 8 : 0), alignment: .center)
+        let sideSize = max(0, min(vm.effectiveClosedNotchHeight - 4, vm.closedNotchSize.width / 2))
+        let centerWidth = max(0, vm.closedNotchSize.width - sideSize * 2)
+
+        HStack(spacing: 0) {
+            IdleAnimationView()
+                .frame(width: sideSize, height: sideSize, alignment: .center)
+            Rectangle()
+                .fill(.black)
+                .frame(width: centerWidth, height: vm.effectiveClosedNotchHeight, alignment: .center)
+            IdleAnimationView()
+                .frame(width: sideSize, height: sideSize, alignment: .center)
+        }
+        .frame(
+            width: vm.closedNotchSize.width,
+            height: vm.effectiveClosedNotchHeight + (isHovering ? 8 : 0),
+            alignment: .center
+        )
     }
 
     @ViewBuilder
