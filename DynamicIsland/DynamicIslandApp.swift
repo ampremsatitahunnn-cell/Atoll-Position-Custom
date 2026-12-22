@@ -727,15 +727,17 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let centerX = screenFrame.midX + horizontalOffset
         let newX = min(max((centerX - (clampedWidth / 2)).rounded(), screenFrame.minX), screenFrame.maxX - clampedWidth)
         let standardY = screenFrame.maxY + topBleed - clampedHeight
-        let requestedY = (standardY + verticalOffset).rounded()
+        // AppKit's screen coordinates increase upward. A positive standard
+        // notch offset therefore subtracts from the standard top-edge y.
+        let requestedY = (standardY - verticalOffset).rounded()
         let newY: CGFloat
         if floatingMode {
             // Keep the existing Dynamic Island offset range and behavior.
             newY = requestedY
         } else {
             // A standard notch may move down from its top-edge position, but
-            // cannot be moved above or below the visible screen.
-            newY = min(max(requestedY, screenFrame.minY), standardY)
+            // cannot be moved above its standard position or below the screen.
+            newY = max(screenFrame.minY, min(requestedY, standardY))
         }
         return NSRect(x: newX, y: newY, width: clampedWidth, height: clampedHeight)
     }
