@@ -272,6 +272,8 @@ private enum SettingsSearchIndex {
         SettingsSearchEntry(tab: .general, title: "External display style", keywords: ["dynamic island", "pill", "external display", "non-notch", "floating", "capsule"], highlightID: SettingsTab.general.highlightID(for: "External display style")),
         SettingsSearchEntry(tab: .general, title: "Island top margin", keywords: ["dynamic island", "pill", "gap", "offset", "menu bar", "external display"], highlightID: SettingsTab.general.highlightID(for: "Island top margin")),
         SettingsSearchEntry(tab: .general, title: "Island position", keywords: ["dynamic island", "floating", "horizontal", "vertical", "offset"], highlightID: nil),
+        SettingsSearchEntry(tab: .general, title: "Notch horizontal position", keywords: ["notch", "horizontal", "position", "offset", "external display"], highlightID: SettingsTab.general.highlightID(for: "Notch horizontal position")),
+        SettingsSearchEntry(tab: .general, title: "Notch vertical position", keywords: ["notch", "vertical", "position", "offset", "external display"], highlightID: SettingsTab.general.highlightID(for: "Notch vertical position")),
         SettingsSearchEntry(tab: .general, title: "Battery saver", keywords: ["battery", "performance", "idle animation"], highlightID: nil),
         SettingsSearchEntry(tab: .general, title: "Hide until hovered", keywords: ["hide", "hover", "external", "non-notch", "auto hide", "slide"], highlightID: SettingsTab.general.highlightID(for: "Hide until hovered")),
         SettingsSearchEntry(tab: .general, title: "Open the full notch when hovered", keywords: ["hide", "hover", "external", "non-notch", "open directly", "expand"], highlightID: SettingsTab.general.highlightID(for: "Open the full notch when hovered")),
@@ -1149,6 +1151,8 @@ struct GeneralSettings: View {
     @Default(.dynamicIslandTopMargin) var dynamicIslandTopMargin
     @Default(.dynamicIslandHorizontalOffset) var dynamicIslandHorizontalOffset
     @Default(.dynamicIslandVerticalOffset) var dynamicIslandVerticalOffset
+    @Default(.notchHorizontalOffset) var notchHorizontalOffset
+    @Default(.notchVerticalOffset) var notchVerticalOffset
     @Default(.batterySaverMode) var batterySaverMode
     @Default(.hideNonNotchUntilHover) var hideNonNotchUntilHover
     @Default(.enableCaffeinate) var enableCaffeinate
@@ -1562,7 +1566,32 @@ struct GeneralSettings: View {
             Text(externalDisplayStyle.description)
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            if externalDisplayStyle == .dynamicIsland {
+            if externalDisplayStyle == .notch {
+                Slider(value: $notchHorizontalOffset, in: -500...500, step: 1) {
+                    HStack {
+                        Text("Notch horizontal position")
+                        Spacer()
+                        Text("\(Int(notchHorizontalOffset)) pt")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .onChange(of: notchHorizontalOffset) {
+                    NotificationCenter.default.post(name: Notification.Name.notchHeightChanged, object: nil)
+                }
+                .settingsHighlight(id: highlightID("Notch horizontal position"))
+                Slider(value: $notchVerticalOffset, in: 0...400, step: 1) {
+                    HStack {
+                        Text("Notch vertical position")
+                        Spacer()
+                        Text("+\(Int(notchVerticalOffset)) pt")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .onChange(of: notchVerticalOffset) {
+                    NotificationCenter.default.post(name: Notification.Name.notchHeightChanged, object: nil)
+                }
+                .settingsHighlight(id: highlightID("Notch vertical position"))
+            } else if externalDisplayStyle == .dynamicIsland {
                 Slider(value: $dynamicIslandTopMargin, in: 0...12, step: 1) {
                     HStack {
                         Text("Island top margin")

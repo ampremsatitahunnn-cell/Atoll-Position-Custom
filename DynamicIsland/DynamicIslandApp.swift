@@ -488,20 +488,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             window.alphaValue = 0
         }
         
-        let screenFrame = screen.frame
-        let topBleed = notchTopScreenBleed(for: screen.localizedName)
-        let centerX = screenFrame.origin.x + (screenFrame.width / 2)
         let roundedWidth = window.frame.width.rounded()
         let roundedHeight = window.frame.height.rounded()
-        let newX = (centerX - (roundedWidth / 2)).rounded()
-        let newY = (screenFrame.maxY + topBleed - roundedHeight).rounded()
-
-        window.setFrame(NSRect(
-            x: newX,
-            y: newY,
-            width: roundedWidth,
-            height: roundedHeight
-        ), display: false)
+        window.setFrame(positionedWindowFrame(on: screen, width: roundedWidth, height: roundedHeight), display: false)
         
         if changeAlpha {
             window.alphaValue = 1
@@ -716,25 +705,39 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func resizeWindow(_ window: NSWindow, on screen: NSScreen, to size: CGSize, animated: Bool) {
-        let screenFrame = screen.frame
-        let topBleed = notchTopScreenBleed(for: screen.localizedName)
-        // Clamp width to screen width so the notch never extends beyond screen edges on scaled displays
-        let clampedWidth = min(size.width, screenFrame.width).rounded()
-        let maxHeight = screenFrame.height + topBleed
-        let clampedHeight = min(size.height, maxHeight).rounded()
-        let floatingMode = shouldUseDynamicIslandMode(for: screen.localizedName)
-        let horizontalOffset = floatingMode ? Defaults[.dynamicIslandHorizontalOffset] : 0
-        let verticalOffset = floatingMode ? Defaults[.dynamicIslandVerticalOffset] : 0
-        let centerX = screenFrame.midX + horizontalOffset
-        let newX = min(max((centerX - (clampedWidth / 2)).rounded(), screenFrame.minX), screenFrame.maxX - clampedWidth)
-        let newY = (screenFrame.maxY + topBleed - clampedHeight + verticalOffset).rounded()
-        let targetFrame = NSRect(x: newX, y: newY, width: clampedWidth, height: clampedHeight)
-
-        // `open()` intentionally requests a forced resize so every display is
-        // considered, but an unchanged frame still needs no AppKit display
-        // transaction. Avoiding that no-op matters during hover/click opens.
+        let targetFrame = positionedWindowFrame(on: screen, width: size.width, height: size.height)
         guard window.frame != targetFrame else { return }
         window.setFrame(targetFrame, display: true)
+    }
+
+    /// Keeps the standard notch or floating Dynamic Island inside its display
+    /// while applying the positioning preference for the selected style.
+    private func positionedWindowFrame(on screen: NSScreen, width: CGFloat, height: CGFloat) -> NSRect {
+        let screenFrame = screen.frame
+        let topBleed = notchTopScreenBleed(for: screen.localizedName)
+        let clampedWidth = min(max(0, width), screenFrame.width).rounded()
+        let clampedHeight = min(max(0, height), screenFrame.height + topBleed).rounded()
+        let floatingMode = shouldUseDynamicIslandMode(for: screen.localizedName)
+        let horizontalOffset = floatingMode
+            ? Defaults[.dynamicIslandHorizontalOffset]
+            : Defaults[.notchHorizontalOffset]
+        let verticalOffset = floatingMode
+            ? Defaults[.dynamicIslandVerticalOffset]
+            : Defaults[.notchVerticalOffset]
+        let centerX = screenFrame.midX + horizontalOffset
+        let newX = min(max((centerX - (clampedWidth / 2)).rounded(), screenFrame.minX), screenFrame.maxX - clampedWidth)
+        let standardY = screenFrame.maxY + topBleed - clampedHeight
+        let requestedY = (standardY + verticalOffset).rounded()
+        let newY: CGFloat
+        if floatingMode {
+            // Keep the existing Dynamic Island offset range and behavior.
+            newY = requestedY
+        } else {
+            // A standard notch may move down from its top-edge position, but
+            // cannot be moved above or below the visible screen.
+            newY = min(max(requestedY, screenFrame.minY), standardY)
+        }
+        return NSRect(x: newX, y: newY, width: clampedWidth, height: clampedHeight)
     }
 
     private func shouldAnimateResize(for newSize: CGSize) -> Bool {

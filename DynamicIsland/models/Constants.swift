@@ -1083,6 +1083,8 @@ extension Defaults.Keys {
     static let dynamicIslandTopMargin = Key<CGFloat>("dynamicIslandTopMargin", default: 6)
     static let dynamicIslandHorizontalOffset = Key<CGFloat>("dynamicIslandHorizontalOffset", default: 0)
     static let dynamicIslandVerticalOffset = Key<CGFloat>("dynamicIslandVerticalOffset", default: 0)
+    static let notchHorizontalOffset = Key<CGFloat>("notchHorizontalOffset", default: 0)
+    static let notchVerticalOffset = Key<CGFloat>("notchVerticalOffset", default: 0)
     static let batterySaverMode = Key<Bool>("batterySaverMode", default: false)
     static let selectedIdleCharacter = Key<String?>("selectedIdleCharacter", default: nil)
     static let notchHeightMode = Key<WindowHeightMode>(
