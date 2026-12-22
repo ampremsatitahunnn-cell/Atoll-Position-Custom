@@ -346,7 +346,7 @@ struct ArcadeView: View {
                 Text("SCORE  \(engine.score)").font(.system(.caption, design: .monospaced).bold())
                 Text("BEST  \(engine.bestScore)").font(.system(.caption, design: .monospaced).bold()).foregroundStyle(.yellow)
             }
-            Text(engine.instructions).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            Text(engine.game.instructions).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             gameField
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color(red: 0.035, green: 0.055, blue: 0.09), in: RoundedRectangle(cornerRadius: 16))
