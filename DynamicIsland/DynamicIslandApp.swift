@@ -720,9 +720,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let clampedWidth = min(size.width, screenFrame.width).rounded()
         let maxHeight = screenFrame.height + topBleed
         let clampedHeight = min(size.height, maxHeight).rounded()
-        let centerX = screenFrame.midX
-        let newX = (centerX - (clampedWidth / 2)).rounded()
-        let newY = (screenFrame.maxY + topBleed - clampedHeight).rounded()
+        let floatingMode = shouldUseDynamicIslandMode(for: screen.localizedName)
+        let horizontalOffset = floatingMode ? Defaults[.dynamicIslandHorizontalOffset] : 0
+        let verticalOffset = floatingMode ? Defaults[.dynamicIslandVerticalOffset] : 0
+        let centerX = screenFrame.midX + horizontalOffset
+        let newX = min(max((centerX - (clampedWidth / 2)).rounded(), screenFrame.minX), screenFrame.maxX - clampedWidth)
+        let newY = (screenFrame.maxY + topBleed - clampedHeight + verticalOffset).rounded()
         let targetFrame = NSRect(x: newX, y: newY, width: clampedWidth, height: clampedHeight)
 
         // `open()` intentionally requests a forced resize so every display is

@@ -1,0 +1,156 @@
+name: Build ATOLL ULTIMATE (macOS)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - atoll-ultimate
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Release build (Intel x86_64)
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Inspect Xcode project, scheme, target, and build settings
+        id: inspect
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          project_count="$(find "$GITHUB_WORKSPACE" -maxdepth 3 -type d -name '*.xcodeproj' -print | wc -l | tr -d ' ')"
+          if [[ "$project_count" -ne 1 ]]; then
+            echo "Expected exactly one Xcode project; found $project_count." >&2
+            find "$GITHUB_WORKSPACE" -maxdepth 3 -type d -name '*.xcodeproj' -print >&2 || true
+            exit 1
+          fi
+          project="$(find "$GITHUB_WORKSPACE" -maxdepth 3 -type d -name '*.xcodeproj' -print | head -n 1)"
+
+          project_info="$(xcodebuild -list -json -project "$project")" || {
+            echo "Could not inspect Xcode project: $project" >&2
+            exit 1
+          }
+          scheme_list="$(jq -r '.project.schemes[]?' <<< "$project_info")"
+          if [[ -z "$scheme_list" ]]; then
+            echo "No build schemes were found in $project." >&2
+            exit 1
+          fi
+
+          selected_scheme=""
+          app_settings=""
+          while IFS= read -r candidate; do
+            [[ -n "$candidate" ]] || continue
+            settings="$(xcodebuild -showBuildSettings -json -project "$project" -scheme "$candidate" -configuration Release 2>/dev/null)" || continue
+            if jq -e '[.[] | select(.buildSettings.PRODUCT_TYPE == "com.apple.product-type.application")] | length == 1' <<< "$settings" >/dev/null; then
+              selected_scheme="$candidate"
+              app_settings="$settings"
+              break
+            fi
+          done <<< "$scheme_list"
+          if [[ -z "$selected_scheme" ]]; then
+            echo "No scheme with exactly one macOS application target was found." >&2
+            printf 'Inspected schemes:\n%s\n' "$scheme_list" >&2
+            exit 1
+          fi
+
+          app_record="$(jq -c '[.[] | select(.buildSettings.PRODUCT_TYPE == "com.apple.product-type.application")][0]' <<< "$app_settings")"
+          target="$(jq -r '.buildSettings.TARGET_NAME // empty' <<< "$app_record")"
+          bundle_id="$(jq -r '.buildSettings.PRODUCT_BUNDLE_IDENTIFIER // empty' <<< "$app_record")"
+          deployment_target="$(jq -r '.buildSettings.MACOSX_DEPLOYMENT_TARGET // empty' <<< "$app_record")"
+          app_name="$(jq -r '.buildSettings.FULL_PRODUCT_NAME // empty' <<< "$app_record")"
+
+          if [[ -z "$target" || -z "$bundle_id" || -z "$deployment_target" || "$app_name" != *.app ]]; then
+            echo "The selected application target is missing required macOS build settings." >&2
+            echo "Target='$target' bundle='$bundle_id' deployment='$deployment_target' product='$app_name'" >&2
+            exit 1
+          fi
+
+          project_name="$(basename "$project" .xcodeproj)"
+          {
+            echo "project=$project"
+            echo "project_name=$project_name"
+            echo "scheme=$selected_scheme"
+            echo "target=$target"
+            echo "bundle_id=$bundle_id"
+            echo "deployment_target=$deployment_target"
+            echo "app_name=$app_name"
+          } >> "$GITHUB_OUTPUT"
+
+          {
+            echo "### Xcode configuration detected"
+            echo "- Project: `$project_name`"
+            echo "- Scheme: `$selected_scheme`"
+            echo "- Application target: `$target`"
+            echo "- Bundle identifier: `$bundle_id`"
+            echo "- macOS deployment target: `$deployment_target`"
+            echo "- Architecture: `x86_64`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Detected project=$project_name scheme=$selected_scheme target=$target bundle=$bundle_id deployment=$deployment_target product=$app_name"
+
+      - name: Build Release app without personal signing credentials
+        shell: bash
+        env:
+          PROJECT: ${{ steps.inspect.outputs.project }}
+          SCHEME: ${{ steps.inspect.outputs.scheme }}
+          TARGET: ${{ steps.inspect.outputs.target }}
+          DEPLOYMENT_TARGET: ${{ steps.inspect.outputs.deployment_target }}
+          APP_NAME: ${{ steps.inspect.outputs.app_name }}
+        run: |
+          set -euo pipefail
+          derived_data="$RUNNER_TEMP/atoll-derived-data"
+          log_file="$RUNNER_TEMP/atoll-xcodebuild.log"
+
+          echo "Building target '$TARGET' ($SCHEME) for macOS $DEPLOYMENT_TARGET, Intel x86_64."
+          if ! xcodebuild \
+            -project "$PROJECT" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -destination 'platform=macOS,arch=x86_64' \
+            -derivedDataPath "$derived_data" \
+            ARCHS=x86_64 \
+            ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY='' \
+            build 2>&1 | tee "$log_file"; then
+            echo "ERROR: Xcode Release build failed for target '$TARGET'. Last build output:" >&2
+            tail -n 100 "$log_file" >&2 || true
+            exit 1
+          fi
+
+          app_path="$derived_data/Build/Products/Release/$APP_NAME"
+          if [[ ! -d "$app_path" ]]; then
+            echo "ERROR: Build completed without the expected app bundle: $app_path" >&2
+            find "$derived_data/Build/Products/Release" -maxdepth 2 -print >&2 || true
+            exit 1
+          fi
+          echo "app_path=$app_path" >> "$GITHUB_ENV"
+
+      - name: Package app as ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/ATOLL-ULTIMATE-macOS-x86_64.zip"
+          ditto -c -k --sequesterRsrc --keepParent "$app_path" "$archive"
+          if [[ ! -s "$archive" ]]; then
+            echo "ERROR: ZIP packaging did not create a non-empty archive." >&2
+            exit 1
+          fi
+          echo "archive=$archive" >> "$GITHUB_ENV"
+          echo "Packaged $app_path -> $archive"
+
+      - name: Upload app ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ATOLL-ULTIMATE-macOS-x86_64
+          path: ${{ runner.temp }}/ATOLL-ULTIMATE-macOS-x86_64.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

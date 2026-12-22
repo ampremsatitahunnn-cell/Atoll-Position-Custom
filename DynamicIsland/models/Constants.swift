@@ -1081,6 +1081,10 @@ extension Defaults.Keys {
     static let openFullNotchFromHidden = Key<Bool>("openFullNotchFromHidden", default: false)
     /// Gap between the top of a non-notch display and the Dynamic Island pill.
     static let dynamicIslandTopMargin = Key<CGFloat>("dynamicIslandTopMargin", default: 6)
+    static let dynamicIslandHorizontalOffset = Key<CGFloat>("dynamicIslandHorizontalOffset", default: 0)
+    static let dynamicIslandVerticalOffset = Key<CGFloat>("dynamicIslandVerticalOffset", default: 0)
+    static let batterySaverMode = Key<Bool>("batterySaverMode", default: false)
+    static let selectedIdleCharacter = Key<String?>("selectedIdleCharacter", default: nil)
     static let notchHeightMode = Key<WindowHeightMode>(
         "notchHeightMode",
         default: WindowHeightMode.matchRealNotchSize

@@ -271,6 +271,8 @@ private enum SettingsSearchIndex {
         SettingsSearchEntry(tab: .general, title: "Notch animation speed", keywords: ["animation", "speed", "notch"], highlightID: SettingsTab.general.highlightID(for: "Notch animation speed")),
         SettingsSearchEntry(tab: .general, title: "External display style", keywords: ["dynamic island", "pill", "external display", "non-notch", "floating", "capsule"], highlightID: SettingsTab.general.highlightID(for: "External display style")),
         SettingsSearchEntry(tab: .general, title: "Island top margin", keywords: ["dynamic island", "pill", "gap", "offset", "menu bar", "external display"], highlightID: SettingsTab.general.highlightID(for: "Island top margin")),
+        SettingsSearchEntry(tab: .general, title: "Island position", keywords: ["dynamic island", "floating", "horizontal", "vertical", "offset"], highlightID: nil),
+        SettingsSearchEntry(tab: .general, title: "Battery saver", keywords: ["battery", "performance", "idle animation"], highlightID: nil),
         SettingsSearchEntry(tab: .general, title: "Hide until hovered", keywords: ["hide", "hover", "external", "non-notch", "auto hide", "slide"], highlightID: SettingsTab.general.highlightID(for: "Hide until hovered")),
         SettingsSearchEntry(tab: .general, title: "Open the full notch when hovered", keywords: ["hide", "hover", "external", "non-notch", "open directly", "expand"], highlightID: SettingsTab.general.highlightID(for: "Open the full notch when hovered")),
         SettingsSearchEntry(tab: .general, title: "Notch display height", keywords: ["display height", "menu bar size"], highlightID: SettingsTab.general.highlightID(for: "Notch display height")),
@@ -1145,6 +1147,9 @@ struct GeneralSettings: View {
     @Default(.reverseScrollGestures) var reverseScrollGestures
     @Default(.externalDisplayStyle) var externalDisplayStyle
     @Default(.dynamicIslandTopMargin) var dynamicIslandTopMargin
+    @Default(.dynamicIslandHorizontalOffset) var dynamicIslandHorizontalOffset
+    @Default(.dynamicIslandVerticalOffset) var dynamicIslandVerticalOffset
+    @Default(.batterySaverMode) var batterySaverMode
     @Default(.hideNonNotchUntilHover) var hideNonNotchUntilHover
     @Default(.enableCaffeinate) var enableCaffeinate
     @Default(.caffeinateDefaultDuration) var caffeinateDefaultDuration
@@ -1522,6 +1527,10 @@ struct GeneralSettings: View {
                 }
             }
             .settingsHighlight(id: highlightID("Notch animation speed"))
+            Toggle("Battery saver", isOn: $batterySaverMode)
+            Text("Reduces idle animation playback speed to lower background graphics work.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
             if reduceMotion {
                 Text("Animation speed applies when Reduce Motion is off.")
                     .font(.caption)
@@ -1566,6 +1575,28 @@ struct GeneralSettings: View {
                     NotificationCenter.default.post(name: Notification.Name.notchHeightChanged, object: nil)
                 }
                 .settingsHighlight(id: highlightID("Island top margin"))
+                Slider(value: $dynamicIslandHorizontalOffset, in: -500...500, step: 1) {
+                    HStack {
+                        Text("Island horizontal position")
+                        Spacer()
+                        Text("\(Int(dynamicIslandHorizontalOffset)) pt")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .onChange(of: dynamicIslandHorizontalOffset) {
+                    NotificationCenter.default.post(name: Notification.Name.notchHeightChanged, object: nil)
+                }
+                Slider(value: $dynamicIslandVerticalOffset, in: -120...300, step: 1) {
+                    HStack {
+                        Text("Island vertical position")
+                        Spacer()
+                        Text("\(Int(dynamicIslandVerticalOffset)) pt")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .onChange(of: dynamicIslandVerticalOffset) {
+                    NotificationCenter.default.post(name: Notification.Name.notchHeightChanged, object: nil)
+                }
             }
             Defaults.Toggle(key: .hideNonNotchUntilHover) {
                 Text("Hide until hovered on non-notch displays")

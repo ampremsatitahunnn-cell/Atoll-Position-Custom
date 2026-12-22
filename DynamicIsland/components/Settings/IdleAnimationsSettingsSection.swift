@@ -33,6 +33,7 @@ struct IdleAnimationsSettingsSection: View {
     @Default(.customIdleAnimations) var customIdleAnimations
     @Default(.selectedIdleAnimation) var selectedIdleAnimation
     @Default(.showNotHumanFace) var showNotHumanFace
+    @Default(.selectedIdleCharacter) var selectedIdleCharacter
     
     @State private var showingFilePicker = false
     @State private var showingURLSheet = false
@@ -52,6 +53,30 @@ struct IdleAnimationsSettingsSection: View {
     
     var body: some View {
         Section {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Atoll companions").font(.headline)
+                Text("Choose a lightweight idle character for the Island.")
+                    .font(.caption).foregroundStyle(.secondary)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 8)], spacing: 8) {
+                    ForEach(["Pixel Cat", "Space Explorer", "Living Slime", "Mini Spaceship", "Robot Companion", "Neon Butterfly"], id: \.self) { name in
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                selectedIdleCharacter = selectedIdleCharacter == name ? nil : name
+                            }
+                        } label: {
+                            HStack(spacing: 6) {
+                                IdleCharacterView(name: name).scaleEffect(0.7).frame(width: 23, height: 23)
+                                Text(name).font(.caption)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(8)
+                            .background(selectedIdleCharacter == name ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+                        }.buttonStyle(.plain)
+                    }
+                }
+            }
+            .padding(.vertical, 8)
+
             if showNotHumanFace {
                 // Horizontal scrollable grid of animations
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -62,6 +87,7 @@ struct IdleAnimationsSettingsSection: View {
                                 isSelected: selectedIdleAnimation?.id == animation.id,
                                 onSelect: {
                                     withAnimation(.easeInOut(duration: 0.2)) {
+                                        selectedIdleCharacter = nil
                                         selectedIdleAnimation = animation
                                     }
                                 },
